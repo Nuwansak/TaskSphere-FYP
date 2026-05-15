@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "913822910568",
+    "project_id": "tasksphere-3ca30",
+    "storage_bucket": "tasksphere-3ca30.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:913822910568:android:64ca8d6434973e63ed13dd",
+        "android_client_info": {
+          "package_name": "com.nuwa.task_spere"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQLu_5plWUNMFDAEt0AeRq-RXGGDC3v2E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

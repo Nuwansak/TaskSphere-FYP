@@ -1,0 +1,119 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Basic auth helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getRole() {
+      return isSignedIn() ? userDoc().data.role : null;
+    }
+
+    function isAdmin() {
+      return getRole() == 'admin';
+    }
+
+    // Users collection
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isSignedIn() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow delete: if false;
+
+      match /notifications/{id} {
+        allow read, update: if isSignedIn() && request.auth.uid == uid;
+        allow create: if isSignedIn();
+      }
+    }
+
+    match /users/{uid}/fcmTokens/{tokenId} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Service providers (profiles)
+    match /service_providers/{serviceId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        request.resource.data.workerUserId == request.auth.uid || isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    // Recommendation providers
+    match /providers/{providerId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == providerId;
+    }
+
+    // Bookings collection
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == resource.data.customerId || 
+        request.auth.uid == resource.data.providerId || 
+        isAdmin()
+      );
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (
+        request.auth.uid == resource.data.customerId || 
+        request.auth.uid == resource.data.providerId || 
+        isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    // Reviews & Reports
+    match /reviews/{reviewId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Chat
+    match /booking_chats/{chatId} {
+      allow read, write: if isSignedIn();
+      
+      match /messages/{messageId} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
+    // Document Verification
+    match /verifications/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Analytics & Ratings (The new features)
+    match /ratings/{bookingId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if false;
+    }
+
+    match /provider_analytics/{providerId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

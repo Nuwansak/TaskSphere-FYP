@@ -1,0 +1,12 @@
+{
+  "name": "task-spere-updated-seeder",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Firestore seeding utilities for TaskSphere",
+  "scripts": {
+    "seed:firestore": "node seed-firestore.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.5.0"
+  }
+}
