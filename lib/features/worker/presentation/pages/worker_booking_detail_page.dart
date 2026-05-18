@@ -1,387 +1,315 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-
-import '../../../../core/theme/app_theme.dart';
-import '../../../auth/presentation/bloc/auth_provider.dart';
-import '../../../bookings/domain/entities/booking.dart';
-import '../../../bookings/domain/repositories/booking_repository.dart';
-import '../../../chat/presentation/pages/booking_chat_page.dart';
+/*
+|--------------------------------------------------------------------------
+| Worker Booking Detail Page
+|--------------------------------------------------------------------------
+| This page allows workers/providers to:
+| - View assigned booking details
+| - Accept or reject requests
+| - Mark arrival
+| - Mark job as completed
+| - Report customers
+| - Open booking chat
+|--------------------------------------------------------------------------
+*/
 
 class WorkerBookingDetailPage extends StatelessWidget {
+
+  // Booking object passed from previous page
   final Booking booking;
 
-  const WorkerBookingDetailPage({super.key, required this.booking});
+  const WorkerBookingDetailPage({
+    super.key,
+    required this.booking,
+  });
 
-  Booking _mapBooking(DocumentSnapshot<Map<String, dynamic>> doc) {
+  // Converts Firestore booking document into Booking entity
+  Booking _mapBooking(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+
     final data = doc.data()!;
+
+    // Booking start time
     final startAt = data['startAt'] is Timestamp
         ? (data['startAt'] as Timestamp).toDate()
         : DateTime.now();
+
+    // Booking end time
     final endAt = data['endAt'] is Timestamp
         ? (data['endAt'] as Timestamp).toDate()
         : startAt.add(const Duration(hours: 1));
+
     return Booking(
+
+      // Booking ID
       id: doc.id,
-      customerId: data['customerId']?.toString() ?? '',
-      providerId: data['providerId']?.toString() ?? '',
-      serviceTitle: data['serviceTitle']?.toString() ?? 'Service',
-      serviceCategory: data['serviceCategory']?.toString() ?? 'General',
-      scheduledDate: data['scheduledDate'] is Timestamp
-          ? (data['scheduledDate'] as Timestamp).toDate()
-          : startAt,
+
+      // Customer ID
+      customerId:
+          data['customerId']?.toString() ?? '',
+
+      // Provider ID
+      providerId:
+          data['providerId']?.toString() ?? '',
+
+      // Service title
+      serviceTitle:
+          data['serviceTitle']?.toString() ??
+              'Service',
+
+      // Service category
+      serviceCategory:
+          data['serviceCategory']?.toString() ??
+              'General',
+
+      // Scheduled booking date
+      scheduledDate:
+          data['scheduledDate'] is Timestamp
+              ? (data['scheduledDate']
+                      as Timestamp)
+                  .toDate()
+              : startAt,
+
+      // Booking start time
       startAt: startAt,
+
+      // Booking end time
       endAt: endAt,
-      requestedHours: (data['requestedHours'] as num?)?.toDouble() ?? 1,
-      notes: data['notes']?.toString() ?? '',
-      status: data['status']?.toString() ?? 'requested',
-      paymentStatus: data['paymentStatus']?.toString() ?? 'unpaid',
-      hourlyRate: (data['hourlyRate'] as num?)?.toDouble() ?? 0,
-      totalAmount: (data['totalAmount'] as num?)?.toDouble() ?? 0,
-      customerArrived: data['customerArrived'] == true,
-      workerArrived: data['workerArrived'] == true,
-      actualStartAt: data['actualStartAt'] is Timestamp
-          ? (data['actualStartAt'] as Timestamp).toDate()
-          : null,
-      actualEndAt: data['actualEndAt'] is Timestamp
-          ? (data['actualEndAt'] as Timestamp).toDate()
-          : null,
-      customerMarkedDone: data['customerMarkedDone'] == true,
-      workerMarkedDone: data['workerMarkedDone'] == true,
+
+      // Requested work hours
+      requestedHours:
+          (data['requestedHours'] as num?)
+                  ?.toDouble() ??
+              1,
+
+      // Notes from customer
+      notes:
+          data['notes']?.toString() ?? '',
+
+      // Booking status
+      status:
+          data['status']?.toString() ??
+              'requested',
+
+      // Payment status
+      paymentStatus:
+          data['paymentStatus']?.toString() ??
+              'unpaid',
+
+      // Hourly rate
+      hourlyRate:
+          (data['hourlyRate'] as num?)
+                  ?.toDouble() ??
+              0,
+
+      // Total booking amount
+      totalAmount:
+          (data['totalAmount'] as num?)
+                  ?.toDouble() ??
+              0,
+
+      // Customer arrival status
+      customerArrived:
+          data['customerArrived'] == true,
+
+      // Worker arrival status
+      workerArrived:
+          data['workerArrived'] == true,
+
+      // Actual work start time
+      actualStartAt:
+          data['actualStartAt'] is Timestamp
+              ? (data['actualStartAt']
+                      as Timestamp)
+                  .toDate()
+              : null,
+
+      // Actual work end time
+      actualEndAt:
+          data['actualEndAt'] is Timestamp
+              ? (data['actualEndAt']
+                      as Timestamp)
+                  .toDate()
+              : null,
+
+      // Customer marked job done
+      customerMarkedDone:
+          data['customerMarkedDone'] ==
+              true,
+
+      // Worker marked job done
+      workerMarkedDone:
+          data['workerMarkedDone'] ==
+              true,
+
+      // Final completed state
       jobDone: data['jobDone'] == true,
-      providerContact: data['providerContact']?.toString(),
-      extraAmountDue: (data['extraAmountDue'] as num?)?.toDouble() ?? 0,
+
+      // Provider contact details
+      providerContact:
+          data['providerContact']
+              ?.toString(),
+
+      // Additional payment amount
+      extraAmountDue:
+          (data['extraAmountDue'] as num?)
+                  ?.toDouble() ??
+              0,
     );
   }
 
+  // Accept or reject booking request
   Future<void> _respond(
     BuildContext context,
     Booking booking,
     bool accept,
   ) async {
-    final workerId = context.read<AuthProvider>().user?.id;
+
+    // Current logged in worker ID
+    final workerId =
+        context.read<AuthProvider>().user?.id;
+
     if (workerId == null) return;
-    await context.read<BookingRepository>().respondToHireRequest(
-      bookingId: booking.id,
-      workerId: workerId,
-      accept: accept,
-    );
+
+    await context
+        .read<BookingRepository>()
+        .respondToHireRequest(
+          bookingId: booking.id,
+          workerId: workerId,
+          accept: accept,
+        );
   }
 
-  Future<void> _arrived(BuildContext context, Booking booking) async {
-    final workerId = context.read<AuthProvider>().user?.id;
+  // Mark worker as arrived
+  Future<void> _arrived(
+    BuildContext context,
+    Booking booking,
+  ) async {
+
+    final workerId =
+        context.read<AuthProvider>().user?.id;
+
     if (workerId == null) return;
-    await context.read<BookingRepository>().confirmArrival(
-      bookingId: booking.id,
-      userId: workerId,
-      isWorker: true,
-    );
+
+    await context
+        .read<BookingRepository>()
+        .confirmArrival(
+          bookingId: booking.id,
+          userId: workerId,
+          isWorker: true,
+        );
   }
 
-  Future<void> _done(BuildContext context, Booking booking) async {
-    final workerId = context.read<AuthProvider>().user?.id;
+  // Mark booking as completed
+  Future<void> _done(
+    BuildContext context,
+    Booking booking,
+  ) async {
+
+    final workerId =
+        context.read<AuthProvider>().user?.id;
+
     if (workerId == null) return;
-    await context.read<BookingRepository>().markJobDone(
-      bookingId: booking.id,
-      userId: workerId,
-      isWorker: true,
-    );
+
+    await context
+        .read<BookingRepository>()
+        .markJobDone(
+          bookingId: booking.id,
+          userId: workerId,
+          isWorker: true,
+        );
   }
 
-  Future<void> _report(BuildContext context, Booking booking) async {
-    final workerId = context.read<AuthProvider>().user?.id;
+  // Report customer functionality
+  Future<void> _report(
+    BuildContext context,
+    Booking booking,
+  ) async {
+
+    final workerId =
+        context.read<AuthProvider>().user?.id;
+
     if (workerId == null) return;
+
+    // Report reason controller
     final reason = TextEditingController();
+
+    // Evidence controller
     final evidence = TextEditingController();
 
     await showDialog<void>(
+
       context: context,
+
       builder: (ctx) => AlertDialog(
+
+        // Dialog title
         title: const Text('Report Customer'),
+
+        // Dialog content
         content: Column(
           mainAxisSize: MainAxisSize.min,
+
           children: [
+
+            // Reason input field
             TextField(
               controller: reason,
-              decoration: const InputDecoration(hintText: 'Reason'),
+
+              decoration: const InputDecoration(
+                hintText: 'Reason',
+              ),
             ),
+
             const SizedBox(height: 8),
+
+            // Evidence input field
             TextField(
               controller: evidence,
+
               decoration: const InputDecoration(
-                hintText: 'Evidence (URL/text)',
+                hintText:
+                    'Evidence (URL/text)',
               ),
             ),
           ],
         ),
+
         actions: [
+
+          // Cancel button
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () =>
+                Navigator.pop(ctx),
+
             child: const Text('Cancel'),
           ),
+
+          // Submit report button
           ElevatedButton(
             onPressed: () async {
-              await context.read<BookingRepository>().submitReport(
-                bookingId: booking.id,
-                reporterId: workerId,
-                reportedUserId: booking.customerId,
-                reason: reason.text.trim(),
-                evidence: evidence.text.trim(),
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
+
+              await context
+                  .read<BookingRepository>()
+                  .submitReport(
+                    bookingId: booking.id,
+                    reporterId: workerId,
+                    reportedUserId:
+                        booking.customerId,
+                    reason:
+                        reason.text.trim(),
+                    evidence:
+                        evidence.text.trim(),
+                  );
+
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+              }
             },
+
             child: const Text('Submit'),
           ),
         ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Assigned Booking'),
-        backgroundColor: AppTheme.secondaryTeal,
-      ),
-      backgroundColor: const Color(0xFFF4F8F7),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('bookings')
-            .doc(booking.id)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (!snapshot.hasData)
-            return const Center(child: CircularProgressIndicator());
-          final doc = snapshot.data!;
-          if (!doc.exists || doc.data() == null) {
-            return const Center(child: Text('Booking not found'));
-          }
-          final b = _mapBooking(doc);
-          final canRespond = b.status == 'requested';
-          final canArrive = b.status == 'accepted' && !b.workerArrived;
-          final canDone = b.paymentStatus == 'paid' && !b.workerMarkedDone && b.status != 'completed';
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF11998E), Color(0xFF38EF7D)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      b.serviceTitle,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${b.startAt} - ${b.endAt}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Assignment Overview',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text('Status: ${b.status}'),
-                      Text('Payment: ${b.paymentStatus}'),
-                      Text('Rate: LKR ${b.hourlyRate.toStringAsFixed(0)}/hr'),
-                      Text('Total: LKR ${b.totalAmount.toStringAsFixed(0)}'),
-                      if (b.extraAmountDue > 0)
-                        Text(
-                          'Extra payment due: LKR ${b.extraAmountDue.toStringAsFixed(0)}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(b.customerId)
-                    .snapshots(),
-                builder: (context, customerSnap) {
-                  final customer = customerSnap.data?.data();
-                  final customerName =
-                      customer?['name']?.toString() ?? 'Customer';
-                  final customerEmail = customer?['email']?.toString() ?? '-';
-                  final customerPhone = customer?['phone']?.toString() ?? '-';
-                  final customerImage = customer?['imageUrl']?.toString();
-                  final canShowContact = b.paymentStatus == 'paid';
-
-                  return Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Customer Details',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundImage:
-                                    (customerImage != null &&
-                                        customerImage.isNotEmpty)
-                                    ? NetworkImage(customerImage)
-                                    : null,
-                                child:
-                                    (customerImage == null ||
-                                        customerImage.isEmpty)
-                                    ? const Icon(Icons.person)
-                                    : null,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      customerName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    if (canShowContact) ...[
-                                      Text(
-                                        customerEmail,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                      Text(
-                                        customerPhone,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              if (canRespond)
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () => _respond(context, b, true),
-                        child: const Text('Accept'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _respond(context, b, false),
-                        child: const Text('Reject'),
-                      ),
-                    ),
-                  ],
-                ),
-              if (canArrive) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => _arrived(context, b),
-                    child: const Text('Mark Arrived'),
-                  ),
-                ),
-              ],
-              if (canDone) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => _done(context, b),
-                    child: const Text('Mark Job Done'),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: () => _report(context, b),
-                  child: const Text('Report Customer'),
-                ),
-              ),
-              if (b.status != 'requested' && b.status != 'rejected')
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppTheme.primaryBlue,
-                    ),
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => BookingChatPage(
-                            bookingId: b.id,
-                            customerId: b.customerId,
-                            providerId: b.providerId,
-                            title: 'Chat with Customer',
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('Open Chat'),
-                  ),
-                ),
-            ],
-          );
-        },
       ),
     );
   }
